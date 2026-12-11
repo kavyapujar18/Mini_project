@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
+
 import {
   Alert,
   Box,
@@ -6,6 +9,7 @@ import {
   Container,
   Snackbar,
 } from "@mui/material";
+
 import {
   authApi,
   cartApi,
@@ -15,6 +19,7 @@ import {
   productsApi,
   saveAuthSession,
 } from "./api";
+
 import Navbar from "./components/Navbar";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
@@ -66,6 +71,7 @@ export default function App() {
   const [toast, setToast] = useState({ open: false, text: "", type: "info", showCartBtn: false });
 
   const authRef = useRef(auth);
+
   useEffect(() => {
     authRef.current = auth;
   }, [auth]);
@@ -77,10 +83,12 @@ export default function App() {
   const navigate = useCallback((targetPath, { replace = false } = {}) => {
     const isAuthed = Boolean(authRef.current?.token);
     const next = normalizePath(targetPath, isAuthed);
+
     if (window.location.pathname !== next) {
       if (replace) window.history.replaceState({}, "", next);
       else window.history.pushState({}, "", next);
     }
+
     setPath(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
@@ -103,6 +111,7 @@ export default function App() {
   // Sync browser URL on initial mount & protect against browser back/forward navigation
   useEffect(() => {
     const initialNormalized = normalizePath(window.location.pathname, Boolean(authRef.current?.token));
+
     if (window.location.pathname !== initialNormalized) {
       window.history.replaceState({}, "", initialNormalized);
     }
@@ -110,14 +119,18 @@ export default function App() {
     const onPopState = () => {
       const saved = loadSavedAuth();
       const isAuthed = Boolean(authRef.current?.token && saved?.token);
+
       if (!isAuthed && authRef.current) {
         handleLogout("Session ended. Please log in again.", "warning");
         return;
       }
+
       const next = normalizePath(window.location.pathname, isAuthed);
+
       if (window.location.pathname !== next) {
         window.history.replaceState({}, "", next);
       }
+
       setPath(next);
     };
 
@@ -132,6 +145,7 @@ export default function App() {
 
     window.addEventListener("popstate", onPopState);
     window.addEventListener("pageshow", onPageShow);
+
     return () => {
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("pageshow", onPageShow);
@@ -141,6 +155,7 @@ export default function App() {
   // Verify token and load authenticated customer data (products, cart, orders count)
   const refreshProducts = useCallback(async () => {
     setProductsLoading(true);
+
     try {
       const res = await productsApi.list();
       setProducts(Array.isArray(res.data) ? res.data : []);
@@ -153,12 +168,15 @@ export default function App() {
 
   useEffect(() => {
     if (!auth?.token) return undefined;
+
     let active = true;
 
     (async () => {
       try {
         const meRes = await authApi.me(auth.token);
+
         if (!active) return;
+
         if (meRes.data?.customer) {
           const updated = { ...auth, customer: meRes.data.customer };
           saveAuthSession(updated);
@@ -175,17 +193,20 @@ export default function App() {
         if (prodRes.status === "fulfilled") {
           setProducts(Array.isArray(prodRes.value.data) ? prodRes.value.data : []);
         }
+
         if (cartRes.status === "fulfilled") {
           setCartMap(itemsArrayToMap(cartRes.value.data));
         } else if (cartRes.reason?.response?.status === 401) {
           handleLogout("Your session expired. Please log in again.", "warning");
           return;
         }
+
         if (ordRes.status === "fulfilled") {
           setOrdersCount(Array.isArray(ordRes.value.data) ? ordRes.value.data.length : 0);
         }
       } catch (err) {
         if (!active) return;
+
         if (err.response?.status === 401) {
           handleLogout("Your session expired. Please log in again.", "warning");
         }
@@ -218,6 +239,7 @@ export default function App() {
       handleLogout("Please log in to add products to your cart.", "warning");
       return;
     }
+
     const stock = Number(product.stock_quantity);
     const currentQty = cartMap[product.product_id] || 0;
 
@@ -225,6 +247,7 @@ export default function App() {
       showToast("This product is currently out of stock.", "warning");
       return;
     }
+
     if (currentQty + 1 > stock) {
       showToast(`Cannot exceed available stock (${stock} available).`, "warning");
       return;
@@ -239,17 +262,21 @@ export default function App() {
         handleLogout("Your session expired. Please log in again.", "warning");
         return;
       }
+
       showToast(err.response?.data?.message || "Could not add product to cart.", "error");
     }
   };
 
   const handleSetCartQty = async (item, nextQty) => {
     if (!auth?.token) return;
+
     const stock = Number(item.stock_quantity);
+
     if (nextQty > stock) {
       showToast(`Cannot exceed available stock (${stock} available).`, "warning");
       return;
     }
+
     try {
       const res = await cartApi.setItemQty(auth.token, item.product_id, nextQty);
       setCartMap(itemsArrayToMap(res.data.items));
@@ -258,12 +285,14 @@ export default function App() {
         handleLogout("Your session expired. Please log in again.", "warning");
         return;
       }
+
       showToast(err.response?.data?.message || "Could not update cart quantity.", "error");
     }
   };
 
   const handleRemoveCartItem = async (productId) => {
     if (!auth?.token) return;
+
     try {
       const res = await cartApi.removeItem(auth.token, productId);
       setCartMap(itemsArrayToMap(res.data.items));
@@ -273,6 +302,7 @@ export default function App() {
         handleLogout("Your session expired. Please log in again.", "warning");
         return;
       }
+
       showToast(err.response?.data?.message || "Could not remove product.", "error");
     }
   };
@@ -280,6 +310,7 @@ export default function App() {
   const handleOrderComplete = useCallback(
     async (orderedProductIds) => {
       if (!authRef.current?.token) return;
+
       const token = authRef.current.token;
 
       try {
@@ -290,6 +321,7 @@ export default function App() {
           for (const pid of orderedProductIds) {
             await cartApi.removeItem(token, pid);
           }
+
           const updatedCart = await cartApi.get(token);
           setCartMap(itemsArrayToMap(updatedCart.data));
         }
@@ -304,6 +336,7 @@ export default function App() {
       }
 
       await refreshProducts();
+
       try {
         const ordRes = await ordersApi.mine(token);
         setOrdersCount(Array.isArray(ordRes.data) ? ordRes.data.length : 0);
@@ -345,6 +378,7 @@ export default function App() {
           />
         );
       }
+
       return (
         <LoginPage
           notice={authNotice}
@@ -371,6 +405,7 @@ export default function App() {
             onNavigate={navigate}
           />
         );
+
       case "/cart":
         return (
           <CartPage
@@ -382,6 +417,7 @@ export default function App() {
             onNavigate={navigate}
           />
         );
+
       case "/place-order":
         return (
           <PlaceOrderPage
@@ -393,6 +429,7 @@ export default function App() {
             onNavigate={navigate}
           />
         );
+
       case "/orders":
         return (
           <MyOrdersPage
@@ -403,6 +440,7 @@ export default function App() {
             }
           />
         );
+
       case "/dashboard":
       default:
         return (
@@ -422,7 +460,14 @@ export default function App() {
   };
 
   return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "background.default", display: "flex", flexDirection: "column" }}>
+    <Box
+      sx={{
+        minHeight: "100vh",
+        bgcolor: "background.default",
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
       {auth?.token ? (
         <>
           <Navbar
@@ -432,6 +477,7 @@ export default function App() {
             onNavigate={navigate}
             onLogout={() => handleLogout("You have been logged out successfully.", "info")}
           />
+
           <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 }, flexGrow: 1 }}>
             {renderPage()}
           </Container>
